@@ -16,8 +16,8 @@
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(to top, #0b0b0c 0%, rgba(11, 11, 12, 0.82) 20%, rgba(11, 11, 12, 0) 62%),
-    linear-gradient(to right, rgba(11, 11, 12, 0.5), rgba(11, 11, 12, 0) 55%);
+    linear-gradient(to top, var(--pr1me-bg-color, #0b0b0c) 0%, rgba(var(--pr1me-bg-rgb, 11, 11, 12), 0.82) 20%, rgba(var(--pr1me-bg-rgb, 11, 11, 12), 0) 62%),
+    linear-gradient(to right, rgba(var(--pr1me-bg-rgb, 11, 11, 12), 0.5), rgba(var(--pr1me-bg-rgb, 11, 11, 12), 0) 55%);
 }
 
 @media (max-width: 62.5em) {

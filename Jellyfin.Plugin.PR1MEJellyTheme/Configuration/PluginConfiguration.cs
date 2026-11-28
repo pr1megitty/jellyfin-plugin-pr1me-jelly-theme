@@ -17,6 +17,19 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public int GlassOpacity { get; set; } = 8;
 
+    // Page background style: "glow" (colour wash at the top), "solid" or "gradient".
+    public string BackgroundMode { get; set; } = "glow";
+
+    // Base colour for the glow and solid styles (#RRGGBB).
+    public string BackgroundColor { get; set; } = "#0B0B0C";
+
+    // Gradient style: start colour, end colour and angle in degrees (180 = top to bottom).
+    public string GradientFrom { get; set; } = "#1A1D26";
+
+    public string GradientTo { get; set; } = "#0B0B0C";
+
+    public int GradientAngle { get; set; } = 180;
+
     // The soft light at the top of every page. By default it follows the accent colour.
     public bool GlowFollowsAccent { get; set; } = true;
 

@@ -4,7 +4,7 @@
     <title>PR1ME Jelly Theme</title>
 </head>
 <body>
-    <div id="pr1meConfigPage" data-role="page" class="page type-interior pluginConfigurationPage pr1meConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div id="pr1meConfigPage" data-role="page" class="page type-interior pluginConfigurationPage pr1meConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-select">
         <style>
             .pr1meConfigurationPage .pr1meCard {
                 padding: 1.25em 1.4em;
@@ -80,6 +80,22 @@
                 margin-bottom: 0.3em;
             }
 
+            .pr1meConfigurationPage .pr1meColorRow {
+                display: flex;
+                align-items: center;
+                gap: 0.8em;
+                margin-bottom: 0.9em;
+            }
+
+            .pr1meConfigurationPage .pr1meColorRow label {
+                min-width: 7em;
+            }
+
+            .pr1meConfigurationPage .pr1meColorRow .inputContainer {
+                flex: 1;
+                margin: 0;
+            }
+
             .pr1meConfigurationPage .pr1mePreview {
                 height: 5em;
                 border-radius: 16px;
@@ -130,6 +146,41 @@
                     </div>
 
                     <div class="pr1meCard">
+                        <h3>Page background</h3>
+                        <div class="selectContainer">
+                            <select is="emby-select" id="BackgroundMode" label="Style">
+                                <option value="glow">Glow (soft colour wash at the top)</option>
+                                <option value="solid">Solid colour</option>
+                                <option value="gradient">Gradient</option>
+                            </select>
+                        </div>
+                        <div id="bgSolidWrap">
+                            <div class="pr1meColorRow">
+                                <label>Base colour</label>
+                                <input type="color" id="BackgroundColorPicker" />
+                                <div class="inputContainer"><input is="emby-input" type="text" id="BackgroundColor" label="#RRGGBB" maxlength="7" /></div>
+                            </div>
+                        </div>
+                        <div id="bgGradWrap">
+                            <div class="pr1meColorRow">
+                                <label>From (top)</label>
+                                <input type="color" id="GradientFromPicker" />
+                                <div class="inputContainer"><input is="emby-input" type="text" id="GradientFrom" label="#RRGGBB" maxlength="7" /></div>
+                            </div>
+                            <div class="pr1meColorRow">
+                                <label>To (bottom)</label>
+                                <input type="color" id="GradientToPicker" />
+                                <div class="inputContainer"><input is="emby-input" type="text" id="GradientTo" label="#RRGGBB" maxlength="7" /></div>
+                            </div>
+                            <div class="pr1meRangeBlock">
+                                <label for="GradientAngle">Angle (180 = top to bottom)</label>
+                                <div class="pr1meRange"><input type="range" id="GradientAngle" min="0" max="360" step="5" /><output id="GradientAngleOut"></output></div>
+                            </div>
+                        </div>
+                        <p class="fieldDescription">A fine grain is added to glow and gradient backgrounds so they stay smooth on 4K screens.</p>
+                    </div>
+
+                    <div class="pr1meCard" id="glowCard">
                         <h3>Top glow</h3>
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label">
@@ -241,6 +292,10 @@
                     return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : null;
                 }
 
+                function rgbOf(hex) {
+                    return [parseInt(hex.substr(1, 2), 16), parseInt(hex.substr(3, 2), 16), parseInt(hex.substr(5, 2), 16)];
+                }
+
                 // Swatches plus a custom colour picker. Works for both the accent and the glow.
                 function renderSwatches(holderId, list, current, onPick) {
                     var holder = $(holderId);
@@ -278,6 +333,30 @@
                     updatePreview();
                 }
 
+                // A text box and a native colour picker that stay in step.
+                function bindColorPair(textId, pickerId) {
+                    var t = $(textId), p = $(pickerId);
+                    p.addEventListener('input', function () { t.value = p.value.toUpperCase(); updatePreview(); });
+                    t.addEventListener('change', function () {
+                        var v = normalizeHex(t.value);
+                        if (v) { t.value = v; p.value = v.toLowerCase(); updatePreview(); }
+                    });
+                }
+
+                function setPair(textId, pickerId, value, fallback) {
+                    var v = normalizeHex(value) || fallback;
+                    $(textId).value = v;
+                    $(pickerId).value = v.toLowerCase();
+                }
+
+                function syncMode() {
+                    var mode = $('BackgroundMode').value;
+                    $('bgSolidWrap').style.display = (mode === 'gradient') ? 'none' : '';
+                    $('bgGradWrap').style.display = (mode === 'gradient') ? '' : 'none';
+                    $('glowCard').style.display = (mode === 'glow') ? '' : 'none';
+                    updatePreview();
+                }
+
                 function syncGlowPicker() {
                     $('glowPickerWrap').style.display = $('GlowFollowsAccent').checked ? 'none' : '';
                     updatePreview();
@@ -285,7 +364,7 @@
 
                 function bindRange(id) {
                     var input = $(id), out = $(id + 'Out');
-                    var suffix = (id === 'GlassOpacity' || id === 'LoginDim' || id === 'GlowStrength') ? '%' : 'px';
+                    var suffix = (id === 'GlassOpacity' || id === 'LoginDim' || id === 'GlowStrength') ? '%' : (id === 'GradientAngle' ? '\u00b0' : 'px');
                     function sync() { out.textContent = input.value + suffix; updatePreview(); }
                     input.addEventListener('input', sync);
                     sync();
@@ -298,10 +377,20 @@
                     var alpha = (Number($('GlassOpacity').value) || 8) / 100;
                     var radius = Number($('CornerRadius').value) || 0;
                     var blur = Number($('GlassBlur').value) || 0;
+                    var mode = $('BackgroundMode').value;
+                    var base = normalizeHex($('BackgroundColor').value) || '#0B0B0C';
                     var preview = $('preview');
                     var span = preview.querySelector('span');
-                    var r = parseInt(glow.substr(1, 2), 16), g = parseInt(glow.substr(3, 2), 16), b = parseInt(glow.substr(5, 2), 16);
-                    preview.style.background = 'radial-gradient(260px 90px at 50% -10%, rgba(' + r + ',' + g + ',' + b + ',' + (glowAlpha * 2.2) + '), transparent 70%), #0b0b0c';
+                    var g = rgbOf(glow);
+                    if (mode === 'gradient') {
+                        var from = normalizeHex($('GradientFrom').value) || '#1A1D26';
+                        var to = normalizeHex($('GradientTo').value) || '#0B0B0C';
+                        preview.style.background = 'linear-gradient(' + (Number($('GradientAngle').value) || 0) + 'deg, ' + from + ', ' + to + ')';
+                    } else if (mode === 'solid') {
+                        preview.style.background = base;
+                    } else {
+                        preview.style.background = 'radial-gradient(260px 90px at 50% -10%, rgba(' + g[0] + ',' + g[1] + ',' + g[2] + ',' + (glowAlpha * 2.2) + '), transparent 70%), ' + base;
+                    }
                     span.style.background = 'rgba(255,255,255,' + alpha + ')';
                     span.style.borderRadius = radius + 'px';
                     span.style.backdropFilter = 'blur(' + blur + 'px)';
@@ -322,21 +411,31 @@
                         $('ModuleDetails').checked = config.ModuleDetails !== false;
                         $('ModuleLogin').checked = config.ModuleLogin !== false;
                         $('GlowFollowsAccent').checked = config.GlowFollowsAccent !== false;
+                        $('BackgroundMode').value = config.BackgroundMode || 'glow';
                         $('GlassBlur').value = config.GlassBlur;
                         $('GlassOpacity').value = config.GlassOpacity;
                         $('CornerRadius').value = config.CornerRadius;
                         $('GlowStrength').value = config.GlowStrength;
+                        $('GradientAngle').value = config.GradientAngle;
                         $('LoginDim').value = config.LoginDim;
                         $('LoginBackgroundUrl').value = config.LoginBackgroundUrl || '';
-                        ['GlassBlur', 'GlassOpacity', 'CornerRadius', 'GlowStrength', 'LoginDim'].forEach(bindRange);
+                        ['GlassBlur', 'GlassOpacity', 'CornerRadius', 'GlowStrength', 'GradientAngle', 'LoginDim'].forEach(bindRange);
+                        setPair('BackgroundColor', 'BackgroundColorPicker', config.BackgroundColor, '#0B0B0C');
+                        setPair('GradientFrom', 'GradientFromPicker', config.GradientFrom, '#1A1D26');
+                        setPair('GradientTo', 'GradientToPicker', config.GradientTo, '#0B0B0C');
                         setAccent(config.AccentColor || '#C6F432');
                         setGlow(config.GlowColor || '#6E8BFF');
                         syncGlowPicker();
+                        syncMode();
                         Dashboard.hideLoadingMsg();
                     });
                 });
 
+                $('BackgroundMode').addEventListener('change', syncMode);
                 $('GlowFollowsAccent').addEventListener('change', syncGlowPicker);
+                bindColorPair('BackgroundColor', 'BackgroundColorPicker');
+                bindColorPair('GradientFrom', 'GradientFromPicker');
+                bindColorPair('GradientTo', 'GradientToPicker');
 
                 $('AccentColor').addEventListener('change', function () {
                     var valid = normalizeHex(this.value);
@@ -354,6 +453,11 @@
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.Enabled = $('Enabled').checked;
                         config.AccentColor = normalizeHex($('AccentColor').value) || '#C6F432';
+                        config.BackgroundMode = $('BackgroundMode').value;
+                        config.BackgroundColor = normalizeHex($('BackgroundColor').value) || '#0B0B0C';
+                        config.GradientFrom = normalizeHex($('GradientFrom').value) || '#1A1D26';
+                        config.GradientTo = normalizeHex($('GradientTo').value) || '#0B0B0C';
+                        config.GradientAngle = parseInt($('GradientAngle').value, 10);
                         config.GlowFollowsAccent = $('GlowFollowsAccent').checked;
                         config.GlowColor = normalizeHex($('GlowColor').value) || '#6E8BFF';
                         config.GlowStrength = parseInt($('GlowStrength').value, 10);

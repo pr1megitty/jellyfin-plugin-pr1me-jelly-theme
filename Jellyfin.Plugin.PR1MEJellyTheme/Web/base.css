@@ -14,16 +14,14 @@ html[data-theme] {
   --jf-palette-secondary-main: var(--pr1me-accent);
   --jf-palette-secondary-mainChannel: var(--pr1me-accent-ch);
   --jf-palette-secondary-contrastText: var(--pr1me-on-accent);
-  --jf-palette-background-default: #0b0b0c;
+  --jf-palette-background-default: var(--pr1me-bg-color, #0b0b0c);
   --jf-palette-background-paper: #151517;
   --jf-palette-divider: rgba(255, 255, 255, 0.09);
   --jf-palette-action-selectedOpacity: 0.16;
   --jf-card-borderRadius: var(--pr1me-radius);
   --jf-palette-AppBar-defaultBg: rgba(14, 14, 16, 0.72);
   --jf-palette-AppBar-transparentBg: rgba(14, 14, 16, 0.5);
-  --jf-palette-background-defaultImage:
-    radial-gradient(1100px 520px at 50% -8%, rgba(var(--pr1me-glow-rgb, var(--pr1me-accent-rgb)), var(--pr1me-glow-alpha, 0.14)), transparent 62%),
-    radial-gradient(800px 460px at 100% 18%, rgba(var(--pr1me-glow-rgb, var(--pr1me-accent-rgb)), calc(var(--pr1me-glow-alpha, 0.14) * 0.45)), transparent 60%);
+  --jf-palette-background-defaultImage: var(--pr1me-bg-image, none);
 
   /* Theme tokens used by the other modules */
   --pr1me-glass-bg: rgba(255, 255, 255, var(--pr1me-glass-alpha));
@@ -33,6 +31,15 @@ html[data-theme] {
   --pr1me-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --pr1me-ring: 0 0 0 2px rgba(11, 11, 12, 0.9), 0 0 0 4px var(--pr1me-accent);
   --pr1me-glow: 0 0 24px rgba(var(--pr1me-accent-rgb), 0.28);
+}
+
+/* Page background (glow, solid or gradient). The grain layer dithers it, so there is no banding on big screens. */
+html:root,
+html:root .backgroundContainer,
+html:root .nowPlayingPlaylist {
+  background-size: var(--pr1me-bg-size, cover);
+  background-repeat: var(--pr1me-bg-repeat, no-repeat);
+  background-position: top center;
 }
 
 ::selection {

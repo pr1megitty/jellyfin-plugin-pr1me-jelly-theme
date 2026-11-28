@@ -81,30 +81,83 @@ public static partial class ThemeBuilder
         return ReadResource("theme.js");
     }
 
+    // Fine monochrome grain, tiled. It dithers the background so faint gradients do not show colour bands on big screens.
+    private const string NoiseLayer =
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E" +
+        "%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E" +
+        "%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.2 -0.3'/%3E%3C/filter%3E" +
+        "%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.015'/%3E%3C/svg%3E\")";
+
+    // Eased falloff (position %, share of full strength) so the glow has no visible edge.
+    private static readonly (int Pos, double Share)[] GlowStops =
+    {
+        (0, 1.0), (10, 0.87), (20, 0.68), (30, 0.5), (40, 0.34), (50, 0.21), (60, 0.11), (70, 0.05), (80, 0.015), (100, 0.0)
+    };
+
     public static string NormalizeAccent(string? value)
     {
+        return NormalizeColor(value, DefaultAccent);
+    }
+
+    public static string NormalizeColor(string? value, string fallback)
+    {
         string candidate = (value ?? string.Empty).Trim();
-        return HexColorRegex().IsMatch(candidate) ? candidate.ToUpperInvariant() : DefaultAccent;
+        return HexColorRegex().IsMatch(candidate) ? candidate.ToUpperInvariant() : fallback;
+    }
+
+    private static (int R, int G, int B) ParseHex(string hex)
+    {
+        return (
+            int.Parse(hex.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            int.Parse(hex.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            int.Parse(hex.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
     }
 
     private static string BuildVariables(PluginConfiguration config)
     {
         string accent = NormalizeAccent(config.AccentColor);
-        int r = int.Parse(accent.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        int g = int.Parse(accent.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        int b = int.Parse(accent.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        (int r, int g, int b) = ParseHex(accent);
 
         // Pick dark or light text for use on top of the accent colour (WCAG relative luminance).
         double luminance = (0.2126 * Linear(r)) + (0.7152 * Linear(g)) + (0.0722 * Linear(b));
         string onAccent = luminance > 0.38 ? "#0B0B0C" : "#FFFFFF";
 
         // Top glow: its own colour (or the accent) and strength.
-        string glowHex = config.GlowFollowsAccent ? accent : NormalizeAccent(config.GlowColor);
-        int gr = int.Parse(glowHex.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        int gg = int.Parse(glowHex.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        int gb = int.Parse(glowHex.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        string glowHex = config.GlowFollowsAccent ? accent : NormalizeColor(config.GlowColor, "#6E8BFF");
+        (int gr, int gg, int gb) = ParseHex(glowHex);
         int glowStrength = Math.Clamp(config.GlowStrength, 0, 30);
-        string glowAlpha = (glowStrength / 100.0).ToString("0.###", CultureInfo.InvariantCulture);
+        double glowAlpha = glowStrength / 100.0;
+
+        // Page background: glow, solid or gradient.
+        string mode = (config.BackgroundMode ?? "glow").Trim().ToLowerInvariant();
+        string baseHex = NormalizeColor(config.BackgroundColor, "#0B0B0C");
+        string bgColor = baseHex;
+        string bgImage = "none";
+        string bgSize = "cover";
+        string bgRepeat = "no-repeat";
+
+        if (mode == "gradient")
+        {
+            string fromHex = NormalizeColor(config.GradientFrom, "#1A1D26");
+            string toHex = NormalizeColor(config.GradientTo, "#0B0B0C");
+            (int fr, int fg, int fb) = ParseHex(fromHex);
+            (int tr, int tg, int tb) = ParseHex(toHex);
+            int angle = Math.Clamp(config.GradientAngle, 0, 360);
+            bgColor = $"#{(fr + tr) / 2:X2}{(fg + tg) / 2:X2}{(fb + tb) / 2:X2}";
+            bgImage = $"{NoiseLayer}, linear-gradient({angle}deg, {fromHex} 0%, {toHex} 100%)";
+            bgSize = "220px 220px, cover";
+            bgRepeat = "repeat, no-repeat";
+        }
+        else if (mode != "solid" && glowStrength > 0)
+        {
+            string stops = string.Join(", ", GlowStops.Select(stop =>
+                $"rgba({gr}, {gg}, {gb}, {(glowAlpha * stop.Share).ToString("0.####", CultureInfo.InvariantCulture)}) {stop.Pos}%"));
+            bgImage = $"{NoiseLayer}, radial-gradient(ellipse 1300px 640px at 50% -10%, {stops})";
+            bgSize = "220px 220px, cover";
+            bgRepeat = "repeat, no-repeat";
+        }
+
+        (int br, int bg2, int bb) = ParseHex(bgColor);
 
         int blur = Math.Clamp(config.GlassBlur, 0, 40);
         int opacity = Math.Clamp(config.GlassOpacity, 4, 24);
@@ -118,7 +171,11 @@ public static partial class ThemeBuilder
         sb.AppendLine($"  --pr1me-accent-ch: {r} {g} {b};");
         sb.AppendLine($"  --pr1me-on-accent: {onAccent};");
         sb.AppendLine($"  --pr1me-glow-rgb: {gr}, {gg}, {gb};");
-        sb.AppendLine($"  --pr1me-glow-alpha: {glowAlpha};");
+        sb.AppendLine($"  --pr1me-bg-color: {bgColor};");
+        sb.AppendLine($"  --pr1me-bg-rgb: {br}, {bg2}, {bb};");
+        sb.AppendLine($"  --pr1me-bg-image: {bgImage};");
+        sb.AppendLine($"  --pr1me-bg-size: {bgSize};");
+        sb.AppendLine($"  --pr1me-bg-repeat: {bgRepeat};");
         sb.AppendLine($"  --pr1me-blur: {blur}px;");
         sb.AppendLine($"  --pr1me-glass-alpha: {alpha};");
         sb.AppendLine($"  --pr1me-radius: {radius}px;");
